@@ -2,7 +2,7 @@
 pipeline/plot_chi_convergence.py
 --------------------------------
 Convergence in chi for the baryons: g on the x axis, one colour per chi.
-One row per sector (default: on-axis R2, then off-axis custom1), three
+One row per sector (default: on-axis R2, off-axis custom1, vacuum), three
 columns:
 
   energy convergence   last sweep's max|dE/E| over all bonds
@@ -76,7 +76,7 @@ def main():
     p.add_argument("--chis", type=int, nargs="+", default=[9, 27, 50, 81])
     p.add_argument("--g-values", type=float, nargs="+", default=None,
                    help="|g| to keep (default: every g_* folder)")
-    p.add_argument("--sectors", nargs="+", default=["on-axis R2", "off-axis custom1"],
+    p.add_argument("--sectors", nargs="+", default=["on-axis R2", "off-axis custom1", "vacuum"],
                    help=f"any of: {', '.join(repr(s[0]) for s in SECTORS)}")
     p.add_argument("--energy-threshold", type=float, default=1e-10)
     p.add_argument("--entanglement-threshold", type=float, default=1e-8)
@@ -86,7 +86,8 @@ def main():
     root = f"{args.drive_path}/shape_{args.shape}/_Lx{args.lx}_Ly{args.ly}"
     chis = sorted(args.chis)
     color = {chi: CHI_COLORS[k % len(CHI_COLORS)] for k, chi in enumerate(chis)}
-    sectors = [s for s in SECTORS if s[0] in args.sectors]
+    by_name = {s[0]: s for s in SECTORS}
+    sectors = [by_name[n] for n in args.sectors]  # rows in the order given
 
     fig, axes = plt.subplots(len(sectors), 3, figsize=(17, 4.6 * len(sectors)), squeeze=False)
     for r, (name, rel, _) in enumerate(sectors):
