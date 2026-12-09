@@ -5,12 +5,14 @@ Convergence in chi for the baryons: g on the x axis, one colour per chi.
 One row per sector (default: on-axis R2, then off-axis custom1), three
 columns:
 
-  energy           E at the end of the run
-  entropy          S at the reference (central) bond
-  truncation error at the reference bond (log scale)
+  energy convergence   last sweep's max|dE/E| over all bonds
+  entropy convergence  last sweep's max|dS| over all bonds
+  truncation error     at the reference (central) bond
 
-All three come from the last row of run_chi-*/basic.csv (the reference
-bond). Filled markers = converged (status ok), hollow = prov/old, the same
+The first two are the sweep-to-sweep stopping criteria, from the last row
+of run_chi-*/convergence.csv (grey lines: the thresholds); the truncation
+error is the last row of run_chi-*/basic.csv. A run with no sweep history
+(e.g. a SWEEPS_DESCEND=0 resume) has no point in the first two columns. Filled markers = converged (status ok), hollow = prov/old, the same
 statuses as pipeline/plot_entropy_chis_vs_g.py. Every g_* folder of the
 sector is used; --g-values restricts that.
 
@@ -34,19 +36,25 @@ CHI_COLORS = ["#4e79a7", "#59a14f", "#f28e2b", "#e15759", "#b07aa1", "#76b7b2"]
 
 
 def gather(folder, chis):
-    """One row per (g, chi) with a basic.csv: E, S, truncation error, status."""
+    """One row per (g, chi): last-sweep max|dE/E|, max|dS|, sweeps, truncation error, status."""
     df = collect(folder, chis)
-    E, eps = [], []
+    cols = {"dE": [], "dS": [], "sweeps": [], "eps": []}
     for g, chi in zip(df["g"], df["chi"]):
-        f = f"{folder}/g_{g:.3f}/run_chi-{chi}/basic.csv"
-        if os.path.exists(f):
-            last = pd.read_csv(f).iloc[-1]
-            E.append(last["energy"])
-            eps.append(last["error"])
-        else:
-            E.append(np.nan)
-            eps.append(np.nan)
-    return df.assign(E=E, eps=eps)
+        run = f"{folder}/g_{g:.3f}/run_chi-{chi}"
+        c = _last(f"{run}/convergence.csv")
+        b = _last(f"{run}/basic.csv")
+        cols["dE"].append(c["max_energy_reldiff"] if c is not None else np.nan)
+        cols["dS"].append(c["max_ee_diff"] if c is not None else np.nan)
+        cols["sweeps"].append(c["sweep"] if c is not None else np.nan)
+        cols["eps"].append(b["error"] if b is not None else np.nan)
+    return df.assign(**cols)
+
+
+def _last(path):
+    if not os.path.exists(path):
+        return None
+    d = pd.read_csv(path)
+    return d.iloc[-1] if len(d) else None
 
 
 def draw(ax, d, col, color):
@@ -70,6 +78,8 @@ def main():
                    help="|g| to keep (default: every g_* folder)")
     p.add_argument("--sectors", nargs="+", default=["on-axis R2", "off-axis custom1"],
                    help=f"any of: {', '.join(repr(s[0]) for s in SECTORS)}")
+    p.add_argument("--energy-threshold", type=float, default=1e-10)
+    p.add_argument("--entanglement-threshold", type=float, default=1e-8)
     p.add_argument("--out-dir", default=None)
     args = p.parse_args()
 
@@ -89,33 +99,36 @@ def main():
             keep = {round(-abs(g), 3) for g in args.g_values}
             df = df[df["g"].round(3).isin(keep)]
         print(f"\n{name}")
-        print(df.sort_values(["g", "chi"], ascending=[False, True])
-                .assign(E=lambda x: x["E"].map("{:.10f}".format)).to_string(index=False))
+        print(df.sort_values(["g", "chi"], ascending=[False, True]).to_string(index=False))
 
         ax_e, ax_s, ax_t = axes[r]
         for chi in chis:
             d = df[df["chi"] == chi]
-            draw(ax_e, d, "E", color[chi])
-            draw(ax_s, d, "S", color[chi])
+            draw(ax_e, d, "dE", color[chi])
+            draw(ax_s, d, "dS", color[chi])
             draw(ax_t, d, "eps", color[chi])
-        ax_e.set_ylabel(f"{name}\nenergy $E$")
-        ax_s.set_ylabel("entropy $S$ (reference bond)")
+        ax_e.axhline(args.energy_threshold, color="0.5", lw=0.9, ls="--")
+        ax_s.axhline(args.entanglement_threshold, color="0.5", lw=0.9, ls="--")
+        ax_e.set_ylabel(f"{name}\n" + r"last sweep: max$|\Delta E/E|$")
+        ax_s.set_ylabel(r"last sweep: max$|\Delta S|$")
         ax_t.set_ylabel("truncation error (reference bond)")
-        ax_t.set_yscale("log")
+        for ax in (ax_e, ax_s, ax_t):
+            ax.set_yscale("log")
         for ax in axes[r]:
             ax.invert_xaxis()
             ax.grid(alpha=0.3)
             if r == len(sectors) - 1:
                 ax.set_xlabel("$g$")
 
-    for ax, t in zip(axes[0], ["energy", "entanglement entropy", "truncation error"]):
+    for ax, t in zip(axes[0], ["energy convergence", "entropy convergence", "truncation error"]):
         ax.set_title(t)
     handles = [Line2D([], [], color=color[chi], marker="o", label=rf"$\chi={chi}$") for chi in chis]
-    handles += [Line2D([], [], color="0.3", marker="o", ls="", label="converged"),
+    handles += [Line2D([], [], color="0.5", ls="--", label="threshold"),
+                Line2D([], [], color="0.3", marker="o", ls="", label="converged"),
                 Line2D([], [], color="0.3", marker="o", mfc="white", ls="", label="not converged / old")]
     fig.legend(handles=handles, loc="lower center", ncol=len(handles), frameon=False,
                bbox_to_anchor=(0.5, -0.01))
-    fig.suptitle(f"convergence in the bond dimension -- {args.lx}x{args.ly} {args.shape}", fontsize=13)
+    fig.suptitle(f"convergence -- {args.lx}x{args.ly} {args.shape}", fontsize=13)
     fig.tight_layout(rect=(0, 0.05, 1, 0.97))
     out_dir = args.out_dir or f"{args.drive_path}/figures"
     os.makedirs(out_dir, exist_ok=True)
