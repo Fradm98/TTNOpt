@@ -2,7 +2,7 @@
 pipeline/plot_chi_convergence.py
 --------------------------------
 Convergence in chi for the baryons: g on the x axis, one colour per chi.
-One row per sector (default: on-axis R2, off-axis custom1, vacuum), three
+One row per sector (default: vacuum, on-axis R2, off-axis custom1), three
 columns:
 
   energy convergence   last sweep's max|dE/E| over all bonds
@@ -76,7 +76,7 @@ def main():
     p.add_argument("--chis", type=int, nargs="+", default=[9, 27, 50, 81])
     p.add_argument("--g-values", type=float, nargs="+", default=None,
                    help="|g| to keep (default: every g_* folder)")
-    p.add_argument("--sectors", nargs="+", default=["on-axis R2", "off-axis custom1", "vacuum"],
+    p.add_argument("--sectors", nargs="+", default=["vacuum", "on-axis R2", "off-axis custom1"],
                    help=f"any of: {', '.join(repr(s[0]) for s in SECTORS)}")
     p.add_argument("--energy-threshold", type=float, default=1e-10)
     p.add_argument("--entanglement-threshold", type=float, default=1e-8)
